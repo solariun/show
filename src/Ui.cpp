@@ -34,9 +34,10 @@ void moveTo(std::string& out, int row, int column) {
 }
 }  // namespace
 
-Layout fitLayout(int width, int height) {
+Layout fitLayout(int width, int height, DisplayStyle style) {
     gfx::terminal::Size s = gfx::terminal::size();
     Layout l;
+    cellPixels(style, l.across, l.down);
     l.terminalColumns = s.columns;
     l.terminalRows = s.rows;
     gfx::fit(std::max(1, width), std::max(1, height), s.columns, std::max(1, s.rows - 1), l.columns, l.rows);
@@ -47,7 +48,7 @@ Layout fitLayout(int width, int height) {
 
 gfx::Options pictureOptions(const Options& options, const Layout& layout, gfx::Filter filter) {
     gfx::Options o;
-    o.style = options.style;
+    o.style = coreStyle(options.style);
     o.colorMode = options.colorMode;
     o.invert = options.invert;
     o.contrast = options.contrast;
@@ -97,8 +98,8 @@ std::string progressBar(double fraction, int width) {
 }
 
 std::string styleLabel(const Options& options) {
-    std::string s = gfx::styleName(options.style);
-    if (options.style != gfx::Style::Ascii && options.colorMode == gfx::ColorMode::TrueColor) s += " 24-bit";
+    std::string s = displayStyleName(options.style);
+    if (options.style != DisplayStyle::Ascii && options.colorMode == gfx::ColorMode::TrueColor) s += " 24-bit";
     if (options.contrast != 0) {
         char c[24];
         std::snprintf(c, sizeof(c), " contrast %+d%%", static_cast<int>(options.contrast * 100 + (options.contrast > 0 ? 0.5 : -0.5)));
@@ -119,10 +120,8 @@ std::string baseName(const std::string& path) {
 }
 
 bool displayKey(int key, Options& options) {
-    if (key == 's') {
-        options.style = options.style == gfx::Style::Blocks
-                            ? gfx::Style::AsciiColor
-                            : (options.style == gfx::Style::AsciiColor ? gfx::Style::Ascii : gfx::Style::Blocks);
+    if (key == 's' || key == gfx::terminal::KeyTab) {  // full -> quadrants -> braille -> ascii-color -> ascii
+        options.style = nextDisplayStyle(options.style);
         return true;
     }
     if (key == '[' || key == ']') {  // contrast -5% / +5%, between -100% and +200%
@@ -145,6 +144,85 @@ bool displayKey(int key, Options& options) {
         return true;
     }
     return false;
+}
+
+// ---------------------------------------------------------- PictureScreen --
+
+namespace {
+
+// The quadrant / braille picture: `image` (contrast and brightness applied,
+// as gfx::Screen applies them) painted into a columns x rows surface.
+void paintPixels(const gfx::Image& image, gfx::ui::PixelMode mode, const gfx::Options& o, gfx::ui::Surface& surface) {
+    const int columns = std::max(1, o.columns), rows = std::max(1, o.rows);
+    if (surface.width() != columns || surface.height() != rows) surface.resize(columns, rows);
+    gfx::ui::Painter painter(surface);
+    if (o.contrast == 0 && o.brightness == 0) {
+        painter.image(gfx::rect(0, 0, columns, rows), image, mode, o.filter);
+        return;
+    }
+    gfx::Image adjusted = image;
+    for (int y = 0; y < adjusted.height(); ++y) {
+        gfx::Rgb* row = adjusted.row(y);
+        for (int x = 0; x < adjusted.width(); ++x)
+            row[x] = gfx::adjustBrightness(gfx::adjustContrast(row[x], o.contrast), o.brightness);
+    }
+    painter.image(gfx::rect(0, 0, columns, rows), adjusted, mode, o.filter);
+}
+
+}  // namespace
+
+PictureScreen::PictureScreen() : pixel_(false), mode_(gfx::ui::PixelMode::HalfBlocks) {}
+
+void PictureScreen::setOptions(const gfx::Options& options, DisplayStyle style) {
+    options_ = options;
+    options_.style = coreStyle(style);
+    pixel_ = pixelMode(style, mode_);
+    screen_.setOptions(options_);
+    display_.setColorMode(options_.colorMode);
+    display_.invalidate();
+}
+
+void PictureScreen::setOrigin(int row, int column) {
+    screen_.setOrigin(row, column);
+    display_.setOrigin(column - 1, row - 1);  // (0-based)
+}
+
+void PictureScreen::setSynchronized(bool on) {
+    screen_.setSynchronized(on);
+    display_.setSynchronized(on);
+}
+
+void PictureScreen::invalidate() {
+    screen_.invalidate();
+    display_.invalidate();
+}
+
+void PictureScreen::invalidateCells(int row, int column, int rows, int columns) {
+    if (pixel_) display_.invalidate();
+    else screen_.invalidateCells(row, column, rows, columns);
+}
+
+void PictureScreen::draw(const gfx::Image& image, std::string& out) {
+    if (!pixel_) {
+        screen_.draw(image, out);
+        return;
+    }
+    paintPixels(image, mode_, options_, surface_);
+    display_.render(surface_, out);
+}
+
+std::string renderPicture(const gfx::Image& image, const gfx::Options& options, DisplayStyle style) {
+    gfx::ui::PixelMode mode;
+    gfx::Options o = options;
+    o.style = coreStyle(style);
+    if (!pixelMode(style, mode)) return gfx::render(image, o);
+    int columns = 0, rows = 0;
+    gfx::gridSize(image.width(), image.height(), o, columns, rows);
+    o.columns = columns;
+    o.rows = rows;
+    gfx::ui::Surface surface;
+    paintPixels(image, mode, o, surface);
+    return gfx::ui::renderLines(surface, o.colorMode);
 }
 
 }  // namespace show

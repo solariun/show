@@ -45,7 +45,8 @@ PREFIX   ?= /usr/local
 
 TARGET := show
 SRCS   := $(wildcard src/*.cpp)
-OBJS   := $(SRCS:src/%.cpp=build/%.o) build/graphicx/graphicx.o build/graphicx/terminal.o
+OBJS   := $(SRCS:src/%.cpp=build/%.o) build/graphicx/graphicx.o build/graphicx/terminal.o \
+          build/graphicx/ui.o build/graphicx/color.o build/graphicx/canvas.o
 DEPS   := $(OBJS:.o=.d)
 
 .PHONY: all clean install

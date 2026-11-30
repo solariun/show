@@ -15,6 +15,12 @@ styles:
 | `1` or `full` | half blocks | `▀` with a foreground and a background color: 2 pixels per character (default) |
 | `2` or `ascii` | plain ASCII | ` .:-=+*#%@` by brightness, no colors at all |
 | `3` or `ascii-color` | colored ASCII | the same characters in the picture's colors, no background |
+| `4` or `quadrants` | quadrant blocks | `▖▗▘▝▚…` with two colors a character: 2×2 pixels per character |
+| `5` or `braille` | braille dots | `⠿` with two colors a character: 2×4 pixels per character, the finest detail |
+
+Every style fills the same grid, so the picture keeps its shape; video is
+decoded at the style's own resolution (braille: four times the pixels of
+the half blocks).
 
 Add `-t` / `--truecolor` for 24-bit color, `--contrast 10%` (or `-10%`)
 to adjust contrast, and `--brightness 10%` (or `-10%`) to adjust
@@ -67,7 +73,7 @@ show devices                       # audio outputs and cameras
 | 0 … 9 | jump to 0% … 90% |
 | + / − | volume |
 | m | mute |
-| s | next style (full → ascii-color → ascii) |
+| s or Tab | next style (full → quadrants → braille → ascii-color → ascii) |
 | c | 256 colors ↔ 24-bit |
 | [ / ] | contrast −5% / +5% |
 | < / > | brightness −5% / +5% |
@@ -88,7 +94,7 @@ show devices                       # audio outputs and cameras
 ### Options
 
 ```
-display:   -s 1|2|3|full|ascii|ascii-color   -t/--truecolor   --invert   --contrast P
+display:   -s 1-5|full|ascii|ascii-color|quadrants|braille   -t/--truecolor   --invert   --contrast P
            --brightness P
 playback:  --no-audio  --mute  --volume 0-200  --loop  --start SEC  --shuffle
            --slideshow SEC  --audio-device audiotoolbox|pulse|alsa

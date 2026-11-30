@@ -28,7 +28,7 @@ namespace show {
 
 Options::Options()
     : command(Command::View),
-      style(gfx::Style::Blocks),
+      style(DisplayStyle::Full),
       colorMode(gfx::ColorMode::Palette256),
       invert(false),
       contrast(0),
@@ -48,20 +48,74 @@ Options::Options()
       help(false),
       version(false) {}
 
-bool parseStyle(const std::string& name, gfx::Style& style) {
+bool parseStyle(const std::string& name, DisplayStyle& style) {
     if (name == "1" || name == "full") {
-        style = gfx::Style::Blocks;
+        style = DisplayStyle::Full;
         return true;
     }
     if (name == "2") {
-        style = gfx::Style::Ascii;
+        style = DisplayStyle::Ascii;
         return true;
     }
     if (name == "3") {
-        style = gfx::Style::AsciiColor;
+        style = DisplayStyle::AsciiColor;
         return true;
     }
-    return gfx::parseStyle(name, style);  // blocks, ascii, ascii-color, bw, ...
+    if (name == "4" || name == "quadrants") {
+        style = DisplayStyle::Quadrants;
+        return true;
+    }
+    if (name == "5" || name == "braille") {
+        style = DisplayStyle::Braille;
+        return true;
+    }
+    gfx::Style core;
+    if (!gfx::parseStyle(name, core)) return false;  // blocks, ascii, ascii-color, bw, ...
+    style = core == gfx::Style::Ascii ? DisplayStyle::Ascii : core == gfx::Style::AsciiColor ? DisplayStyle::AsciiColor
+                                                                                            : DisplayStyle::Full;
+    return true;
+}
+
+const char* displayStyleName(DisplayStyle style) {
+    switch (style) {
+        case DisplayStyle::Quadrants: return "quadrants";
+        case DisplayStyle::Braille: return "braille";
+        case DisplayStyle::AsciiColor: return "ascii-color";
+        case DisplayStyle::Ascii: return "ascii";
+        default: return "full";
+    }
+}
+
+DisplayStyle nextDisplayStyle(DisplayStyle style) {
+    switch (style) {
+        case DisplayStyle::Full: return DisplayStyle::Quadrants;
+        case DisplayStyle::Quadrants: return DisplayStyle::Braille;
+        case DisplayStyle::Braille: return DisplayStyle::AsciiColor;
+        case DisplayStyle::AsciiColor: return DisplayStyle::Ascii;
+        default: return DisplayStyle::Full;
+    }
+}
+
+gfx::Style coreStyle(DisplayStyle style) {
+    switch (style) {
+        case DisplayStyle::AsciiColor: return gfx::Style::AsciiColor;
+        case DisplayStyle::Ascii: return gfx::Style::Ascii;
+        default: return gfx::Style::Blocks;
+    }
+}
+
+bool pixelMode(DisplayStyle style, gfx::ui::PixelMode& mode) {
+    if (style == DisplayStyle::Quadrants) mode = gfx::ui::PixelMode::Quadrants;
+    else if (style == DisplayStyle::Braille) mode = gfx::ui::PixelMode::Braille;
+    else return false;
+    return true;
+}
+
+void cellPixels(DisplayStyle style, int& across, int& down) {
+    gfx::ui::PixelMode mode;
+    across = 1;
+    down = 2;
+    if (pixelMode(style, mode)) gfx::ui::pixelsPerCell(mode, across, down);
 }
 
 std::string Options::parse(int argc, char** argv) {
@@ -91,7 +145,7 @@ std::string Options::parse(int argc, char** argv) {
             version = true;
         } else if ((a == "-s" || a == "--style") && hasValue) {
             if (!show::parseStyle(argv[++i], style)) {
-                return std::string("unknown style ") + argv[i] + " (full, ascii, ascii-color or 1, 2, 3)";
+                return std::string("unknown style ") + argv[i] + " (full, ascii, ascii-color, quadrants, braille or 1-5)";
             }
         } else if (a == "-t" || a == "--truecolor") {
             colorMode = gfx::ColorMode::TrueColor;
@@ -168,6 +222,8 @@ std::string Options::usage() {
            "  -s, --style S         1 or full        colored half blocks (default)\n"
            "                        2 or ascii       plain characters, no colors\n"
            "                        3 or ascii-color colored characters, no background\n"
+           "                        4 or quadrants   quadrant blocks, 2x2 pixels a cell\n"
+           "                        5 or braille     braille dots, 2x4 pixels a cell (finest)\n"
            "  -t, --truecolor       24-bit colors instead of the 256-color palette\n"
            "      --invert          ASCII styles on light terminal backgrounds\n"
            "      --contrast P      contrast change in percent, e.g. 10% or -10%\n"
@@ -195,11 +251,11 @@ std::string Options::usage() {
            "\n"
            "keys while playing:\n"
            "  space pause   left/right -/+5 s   up/down +/-30 s   0-9 jump to 0%..90%\n"
-           "  + / - volume   m mute   s style   c colors   [ / ] contrast   < / > brightness\n"
+           "  + / - volume   m mute   s / Tab style   c colors   [ / ] contrast   < / > brightness\n"
            "  i info   l loop\n"
            "  n / p next / previous file   q or Esc quit\n"
            "keys while viewing pictures:\n"
-           "  + / - zoom   arrows move   0 fit   s style   c colors   [ / ] contrast   < / > brightness\n"
+           "  + / - zoom   arrows move   0 fit   s / Tab style   c colors   [ / ] contrast   < / > brightness\n"
            "  i info\n"
            "  n / p (or space) next / previous   q or Esc quit\n";
 }

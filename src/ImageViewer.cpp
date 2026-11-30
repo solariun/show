@@ -108,7 +108,7 @@ Outcome ImageViewer::view(const std::string& path, int position, int count) {
     double zoom = 1.0;
     double cx = picture.width() / 2.0, cy = picture.height() / 2.0;
     bool showInfo = false, repaint = true;
-    gfx::Screen screen;
+    PictureScreen screen;
     Layout layout;
     const std::string name = baseName(path);
     std::chrono::steady_clock::time_point shownAt = std::chrono::steady_clock::now();
@@ -118,9 +118,9 @@ Outcome ImageViewer::view(const std::string& path, int position, int count) {
         if (gfx::terminal::Session::resized()) repaint = true;
 
         if (repaint) {
-            layout = fitLayout(picture.width(), picture.height());
+            layout = fitLayout(picture.width(), picture.height(), options_.style);
             gfx::Image visible = cropView(picture, zoom, cx, cy);
-            screen.setOptions(pictureOptions(options_, layout, gfx::Filter::Box));
+            screen.setOptions(pictureOptions(options_, layout, gfx::Filter::Box), options_.style);
             screen.setOrigin(layout.originRow, layout.originColumn);
             screen.setSynchronized(false);
             std::string out = "\x1b[?2026h\x1b[0m\x1b[2J";

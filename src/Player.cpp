@@ -645,18 +645,18 @@ Outcome Player::play(const std::string& path, int position, int count) {
     Layout layout;
     auto relayout = [&]() {
         if (s.hasVideo) {
-            layout = fitLayout(sourceW, sourceH);
+            layout = fitLayout(sourceW, sourceH, options_.style);
         } else {
             term = gfx::terminal::size();
-            layout = fitLayout(term.columns, std::max(2, (term.rows - 1) * 2));
+            layout = fitLayout(term.columns, std::max(2, (term.rows - 1) * 2), options_.style);
         }
         s.targetWidth = layout.pixelWidth();
         s.targetHeight = layout.pixelHeight();
     };
     relayout();
-    gfx::Screen screen;
+    PictureScreen screen;
     auto resetScreen = [&]() {
-        screen.setOptions(pictureOptions(options_, layout, gfx::Filter::Box));
+        screen.setOptions(pictureOptions(options_, layout, gfx::Filter::Box), options_.style);
         screen.setOrigin(layout.originRow, layout.originColumn);
         screen.setSynchronized(false);
         session_.write("\x1b[0m\x1b[2J");
@@ -785,6 +785,7 @@ Outcome Player::play(const std::string& path, int position, int count) {
             repaint = true;
         }
         if (displayKey(key, options_)) {
+            relayout();  // (another style: other pixels per cell, frames scaled to them)
             resetScreen();
             repaint = true;
         }

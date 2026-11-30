@@ -145,7 +145,7 @@ bool writePictureFile(const gfx::Image& picture, const std::string& path, std::s
 
 gfx::Options textOptions(const Options& options) {
     gfx::Options o;
-    o.style = options.style;
+    o.style = coreStyle(options.style);
     o.colorMode = options.colorMode;
     o.invert = options.invert;
     o.contrast = options.contrast;
@@ -170,6 +170,8 @@ int convertMovie(const Options& options, const std::string& in, const std::strin
     o.columns = columns;
     o.rows = rows;
     o.filter = gfx::Filter::Nearest;  // frames are scaled to the grid by FFmpeg
+    int across = 1, down = 2;  // (pixels a cell shows in the style)
+    cellPixels(options.style, across, down);
     double fps = options.fps > 0 ? options.fps : (input.frameRate() > 0 ? input.frameRate() : 25.0);
     double step = 1.0 / fps;
 
@@ -182,7 +184,8 @@ int convertMovie(const Options& options, const std::string& in, const std::strin
     std::snprintf(header, sizeof(header), "\x1b]9999;show-movie fps=%.6g\x1b\\", fps);
     out << header << "\x1b[0m\x1b[2J";
 
-    gfx::Screen screen(o);
+    PictureScreen screen;
+    screen.setOptions(o, options.style);
     screen.setOrigin(1, 1);
     VideoScaler scaler;
     gfx::Image picture;
@@ -210,7 +213,7 @@ int convertMovie(const Options& options, const std::string& in, const std::strin
                 break;
             }
             if (t + 1e-6 >= nextOut) {
-                scaler.scale(frame, columns, rows * 2, picture);
+                scaler.scale(frame, columns * across, rows * down, picture);
                 // Lower frame rate: skip frames; higher: repeat this one.
                 while (nextOut <= t + 1e-6) {
                     text.clear();
@@ -228,7 +231,7 @@ int convertMovie(const Options& options, const std::string& in, const std::strin
     av_frame_free(&frame);
     av_packet_free(&packet);
     std::fprintf(stderr, "\r%s: %ld frames at %.3g fps, %dx%d characters, %s\n", outPath.c_str(), written, fps,
-                 columns, rows, gfx::styleName(options.style));
+                 columns, rows, displayStyleName(options.style));
     std::fprintf(stderr, "play it with: show \"%s\"   (or cat it)\n", outPath.c_str());
     return out ? 0 : 1;
 }
@@ -344,7 +347,7 @@ int runConvert(const Options& options) {
             return 0;
         }
         gfx::Options o = textOptions(options);
-        std::string text = gfx::render(picture, o);
+        std::string text = renderPicture(picture, o, options.style);
         std::ofstream file(outPath.c_str(), std::ios::binary | std::ios::trunc);
         file.write(text.data(), static_cast<std::streamsize>(text.size()));
         if (!file) {
@@ -354,7 +357,7 @@ int runConvert(const Options& options) {
         int columns, rows;
         gfx::gridSize(picture.width(), picture.height(), o, columns, rows);
         std::fprintf(stderr, "%s: %dx%d characters, %s, %zu bytes\n", outPath.c_str(), columns, rows,
-                     gfx::styleName(o.style), text.size());
+                     displayStyleName(options.style), text.size());
         return 0;
     } catch (const MediaError& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
